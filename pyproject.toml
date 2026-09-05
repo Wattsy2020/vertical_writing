@@ -1,0 +1,15 @@
+[project]
+name = "vertical-writing"
+version = "0.1.0"
+description = "Format Japanese text vertically without splitting words between columns."
+readme = "README.md"
+requires-python = "==3.11.*"
+dependencies = [
+    "ginza==5.2.1",
+    "ja-ginza-electra==5.2.0",
+    "tokenizers==0.13.3",
+    "transformers==4.25.1",
+]
+
+[tool.uv]
+package = false

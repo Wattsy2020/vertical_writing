@@ -1,6 +1,6 @@
 import sys
 import warnings
-from typing import Iterable
+from collections.abc import Iterable
 
 import spacy
 from spacy import tokens
