@@ -4,10 +4,7 @@ version = "0.1.0"
 description = "Format Japanese text vertically without splitting words between columns."
 readme = "README.md"
 requires-python = "==3.11.*"
-dependencies = [
-    "sudachipy==0.6.11",
-    "sudachidict-core==20260723",
-]
+dependencies = ["sudachipy==0.6.11", "sudachidict-core==20260723"]
 
 [tool.uv]
 package = false
