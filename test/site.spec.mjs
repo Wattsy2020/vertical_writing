@@ -14,6 +14,11 @@ for (const [width, height] of [
     const column = page.getByLabel("Column height");
     const submit = page.getByRole("button", { name: "Convert" });
     const output = page.locator("#result");
+    await expect(page.getByText("How to use")).toHaveCount(0);
+    await expect(page.locator("footer")).toBeVisible();
+    await expect(page.locator("footer")).toHaveText(
+      "Text is sent for conversion only. It isn’t saved.",
+    );
     await expect(column).toHaveValue("8");
     await expect(page.locator("#copy")).toBeDisabled();
     if (process.env.CAPTURE)

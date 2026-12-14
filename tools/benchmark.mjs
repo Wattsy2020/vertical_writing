@@ -35,7 +35,7 @@ async function run(text, height) {
     body: JSON.stringify({ text, height }),
   };
   const res = remote
-    ? await proxy.env.CONVERTER.fetch("https://vertical-writing.internal/api/convert", options)
+    ? await proxy.env.CONVERTER.fetch("https://tategaki.internal/api/convert", options)
     : await fetch(endpoint + "/api/convert", options);
   const output = await res.text();
   const time = /convert;dur=([\d.]+)/.exec(res.headers.get("server-timing"))?.[1];

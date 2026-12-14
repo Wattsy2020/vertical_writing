@@ -11,7 +11,7 @@ Use [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/
 
 | Setting | Value |
 | --- | --- |
-| Worker name | `vertical-writing` |
+| Worker name | `tategaki` |
 | Root | Repository root |
 | Production branch | `main` |
 | Build command | `pnpm run verify` |
@@ -45,6 +45,6 @@ Require all measured conversions to succeed in under 100 ms. Record median, p99,
 ## Publish and recover
 
 1. After the private checks pass, enable the tested Worker's `workers.dev` address under **Settings → Domains & Routes**. Keep version previews off. Set the production deploy command to `pnpm run deploy:public` for later changes on `main`. The default private command would disable the public address again.
-2. Visit `https://vertical-writing.<account-subdomain>.workers.dev` while signed out. Check the page, example, manual input and clipboard on desktop and mobile. At height 2, enter 犬 and 東京都 on consecutive lines. Expect adjacent columns. At height 4, separate 東京 and 大阪 by a blank line. Expect one empty column. Repeat after the container sleeps.
+2. Visit `https://tategaki.<account-subdomain>.workers.dev` while signed out. Check the page, example, manual input and clipboard on desktop and mobile. At height 2, enter 犬 and 東京都 on consecutive lines. Expect adjacent columns. At height 4, separate 東京 and 大阪 by a blank line. Expect one empty column. Repeat after the container sleeps.
 3. Check the deployment version, running image, response headers and usage in Cloudflare. Verify resource names remain stable on updates. The rate limit is approximate and local to each Cloudflare location. It allows 30 requests per minute per source IP. The Rust service accepts two concurrent conversions. Monitor costs and 429/503 rates.
 4. If the first release fails, disable the public address and revert the deploy command to private until fixed. For later failures, pause automatic deployments and [restore the last working Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/). Confirm route settings separately. Keep its image available. The Durable Object checks for a changed [image reference](https://developers.cloudflare.com/containers/guides/image-management/#roll-out-a-named-image-update) and restarts the service when needed. Verify the active image and a real conversion before resuming deployments.

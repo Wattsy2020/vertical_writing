@@ -22,10 +22,8 @@
 body,
 h1,
 h2,
-h3,
 p,
-pre,
-ol {
+pre {
   margin: 0;
 }
 button,
@@ -35,43 +33,33 @@ select {
   color: inherit;
 }
 button,
-select,
-a {
-  cursor: pointer;
-}
-button,
-a,
 .brand,
-.mast,
 .bar,
 .controls,
 .intro {
   display: flex;
   align-items: center;
 }
-button,
-a {
+button {
   gap: 7px;
   border: 0;
   background: none;
   padding: 0;
   font-size: 0.9rem;
   font-weight: 500;
-  text-decoration: none;
 }
 button:disabled {
   cursor: default;
   opacity: 0.55;
 }
 button,
-a,
 select {
+  cursor: pointer;
   transition:
     background-color 0.14s,
     color 0.14s;
 }
 button:focus-visible,
-a:focus-visible,
 select:focus-visible,
 pre:focus-visible {
   outline: 2px solid var(--red);
@@ -90,27 +78,16 @@ svg {
   width: min(1096px, 90%);
   margin-inline: auto;
 }
-.mast,
 .intro,
 .bar {
   justify-content: space-between;
 }
-.mast {
+.brand {
   padding-block: 23px;
   border-bottom: 1px solid var(--rule);
-}
-.brand {
   gap: 11px;
   font: bold 1.64rem var(--serif);
   letter-spacing: -0.045em;
-}
-.mast a {
-  color: var(--muted);
-  padding-block: 6px;
-}
-.mast a:hover,
-.example {
-  color: var(--red);
 }
 .intro {
   gap: 16px;
@@ -162,6 +139,7 @@ h2 {
   height: 36px;
 }
 .example {
+  color: var(--red);
   padding: 8px 0;
   font-size: 0.88rem;
 }
@@ -317,44 +295,8 @@ select:hover,
 .feedback:empty {
   display: none;
 }
-#guide {
-  padding: 39px 0 37px;
-}
-#guide h2 {
-  font-size: 1.5rem;
-  margin-bottom: 19px;
-}
-ol {
-  padding: 0;
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 38px;
-}
-li {
-  counter-increment: step;
-  position: relative;
-  padding-left: 37px;
-}
-li::before {
-  content: "0" counter(step);
-  position: absolute;
-  left: 0;
-  top: 1px;
-  color: var(--red);
-  font: 1.2rem var(--serif);
-}
-h3 {
-  font-size: 1rem;
-  font-weight: 600;
-}
-li p {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 0.925rem;
-  line-height: 1.55;
-}
 footer {
+  margin-top: 24px;
   border-top: 1px solid var(--rule);
   padding: 18px 0 25px;
   font-size: 0.82rem;
@@ -378,10 +320,8 @@ footer {
   }
 }
 @media (max-width: 760px) {
-  .mast {
-    padding-block: 14px;
-  }
   .brand {
+    padding-block: 14px;
     font-size: 1.38rem;
     gap: 8px;
   }
@@ -407,8 +347,7 @@ footer {
   .intro p {
     font-size: 0.96rem;
   }
-  form,
-  ol {
+  form {
     grid-template-columns: minmax(0, 1fr);
     gap: 17px;
   }
@@ -426,9 +365,6 @@ footer {
   }
   #counter {
     padding-bottom: 8px;
-  }
-  #guide {
-    padding-block: 30px;
   }
   .paper {
     min-height: 320px;

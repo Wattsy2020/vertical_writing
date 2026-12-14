@@ -9,7 +9,7 @@ const converter = defineContainer({
 
 export default defineConfig(({ mode }) => ({
   worker: {
-    name: "vertical-writing",
+    name: "tategaki",
     compatibilityDate: "2026-12-08",
     entrypoint,
     workersDev: mode === "public",
