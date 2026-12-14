@@ -33,6 +33,7 @@ select {
   color: inherit;
 }
 button,
+header,
 .brand,
 .bar,
 .controls,
@@ -78,16 +79,30 @@ svg {
   width: min(1096px, 90%);
   margin-inline: auto;
 }
+header,
 .intro,
 .bar {
   justify-content: space-between;
 }
-.brand {
+header {
   padding-block: 23px;
   border-bottom: 1px solid var(--rule);
+}
+.brand {
   gap: 11px;
   font: bold 1.64rem var(--serif);
   letter-spacing: -0.045em;
+}
+#language {
+  min-width: 100px;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+#language:hover {
+  color: var(--red);
+  background: #fffefa;
 }
 .intro {
   gap: 16px;
@@ -107,7 +122,13 @@ h2 {
 h1 {
   font-size: clamp(2rem, 4.1vw, 3.45rem);
 }
-h1 span {
+h1:lang(ja),
+h2:lang(ja) {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+h1 span:last-child {
   color: var(--red);
   font-size: 0.68em;
   margin-left: 0.08em;
@@ -320,8 +341,10 @@ footer {
   }
 }
 @media (max-width: 760px) {
-  .brand {
+  header {
     padding-block: 14px;
+  }
+  .brand {
     font-size: 1.38rem;
     gap: 8px;
   }
@@ -343,6 +366,18 @@ footer {
   h1 {
     font-size: clamp(1.8rem, 7.6vw, 2.5rem);
     max-width: 8em;
+  }
+  h1:lang(ja) {
+    font-size: clamp(1.4rem, 6.2vw, 2.5rem);
+    max-width: none;
+  }
+  .intro:lang(ja) img {
+    top: 20px;
+    max-width: 120px;
+  }
+  .intro:lang(ja) p {
+    margin-top: 21px;
+    text-wrap: balance;
   }
   .intro p {
     font-size: 0.96rem;
@@ -373,6 +408,9 @@ footer {
     max-width: 5em;
     line-height: 1.25;
   }
+  .controls label:lang(ja) {
+    max-width: none;
+  }
   .controls {
     gap: 5px;
   }
@@ -382,7 +420,7 @@ footer {
     font-size: 1rem;
   }
   .primary {
-    min-width: 0;
+    min-width: 5.75rem;
     font-size: 0.93rem;
     padding-inline: 16px;
   }
@@ -396,5 +434,8 @@ footer {
   }
   .intro img {
     width: 27%;
+  }
+  .primary {
+    padding-inline: 10px;
   }
 }

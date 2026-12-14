@@ -1,4 +1,5 @@
 import limits from "./limits.json";
+import { initLanguage } from "./i18n.js";
 
 const byId = (id) => document.getElementById(id);
 const text = byId("text");
@@ -8,14 +9,34 @@ const copy = byId("copy");
 const submit = byId("convert");
 const feedback = byId("feedback");
 const copied = byId("copy-status");
-const format = (n) => n.toLocaleString("en");
+const format = (n) => n.toLocaleString(document.documentElement.lang);
+let ui;
+let feedbackKey;
+let copyState = "copy";
 let pending;
 let copyTimer;
 
-byId("limit").textContent = format(limits.characters);
 for (let n = 1; n <= limits.height; n++) {
   height.add(new Option(n, n, false, n === limits.defaultHeight));
 }
+
+function renderStatus() {
+  const length = [...text.value].length;
+  const over = length > limits.characters;
+  byId("count").textContent = format(length);
+  text.setAttribute("aria-invalid", String(over || feedbackKey === "empty"));
+  submit.disabled = over || !!pending;
+  submit.querySelector("span").textContent = pending ? ui.converting : ui.convert;
+  feedback.textContent = over ? ui.over(length - limits.characters) : ui[feedbackKey] ?? "";
+  copy.querySelector("span").textContent = copyState === "copied" ? ui.copied : ui.copy;
+  copied.textContent = copyState === "selected" ? ui.selected : "";
+}
+
+initLanguage((messages) => {
+  ui = messages;
+  byId("limit").textContent = format(limits.characters);
+  renderStatus();
+});
 
 function reset() {
   pending?.abort();
@@ -24,17 +45,9 @@ function reset() {
   result.textContent = "";
   result.hidden = copy.disabled = true;
   byId("empty").hidden = false;
-  copied.textContent = "";
-  copy.querySelector("span").textContent = "Copy";
-  submit.querySelector("span").textContent = "Convert";
-  const length = [...text.value].length;
-  const over = length > limits.characters;
-  byId("count").textContent = format(length);
-  text.setAttribute("aria-invalid", String(over));
-  feedback.textContent = over
-    ? "Remove " + format(length - limits.characters) + " characters to continue."
-    : "";
-  submit.disabled = over;
+  copyState = "copy";
+  feedbackKey = undefined;
+  renderStatus();
 }
 text.addEventListener("input", reset);
 height.addEventListener("change", reset);
@@ -44,29 +57,25 @@ byId("example").addEventListener("click", () => {
   reset();
   text.focus();
 });
-reset();
 
-const messages = {
-  400: "Check your text and column height, then try again.",
-  413: "This layout is too large. Shorten your text or use taller columns.",
-  429: "Too many requests. Wait a minute and try again.",
-  503: "The converter is busy. Please try again shortly.",
-};
 byId("converter").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
   reset();
   if (!text.value.trim()) {
-    feedback.textContent = "Enter some text to convert.";
+    feedbackKey = "empty";
+    renderStatus();
+    text.focus();
     return;
   }
   const controller = new AbortController();
   pending = controller;
-  submit.disabled = true;
-  submit.querySelector("span").textContent = "Converting…";
+  renderStatus();
   const notice = setTimeout(() => {
-    if (pending === controller)
-      feedback.textContent = "Starting the converter. This can take a few seconds.";
+    if (pending === controller) {
+      feedbackKey = "starting";
+      renderStatus();
+    }
   }, 1000);
   try {
     const response = await fetch("/api/convert", {
@@ -77,13 +86,12 @@ byId("converter").addEventListener("submit", async (event) => {
     });
     if (controller.signal.aborted) return;
     if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/plain")) {
-      feedback.textContent =
-        messages[response.status] ?? "Couldn’t convert the text. Please try again.";
+      feedbackKey = ui[response.status] ? response.status : "failure";
       return;
     }
     const output = await response.text();
     if (controller.signal.aborted) return;
-    feedback.textContent = "";
+    feedbackKey = undefined;
     result.textContent = output;
     byId("empty").hidden = true;
     result.hidden = copy.disabled = false;
@@ -92,14 +100,12 @@ byId("converter").addEventListener("submit", async (event) => {
     result.focus({ preventScroll: true });
     if (matchMedia("(max-width: 760px)").matches) result.scrollIntoView({ block: "nearest" });
   } catch {
-    if (!controller.signal.aborted)
-      feedback.textContent = "Couldn’t reach the converter. Please try again.";
+    if (!controller.signal.aborted) feedbackKey = "offline";
   } finally {
     clearTimeout(notice);
     if (pending === controller) {
       pending = undefined;
-      submit.disabled = false;
-      submit.querySelector("span").textContent = "Convert";
+      renderStatus();
     }
   }
 });
@@ -109,15 +115,17 @@ copy.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(output);
     if (output !== result.textContent) return;
-    copied.textContent = "";
-    copy.querySelector("span").textContent = "Copied!";
+    copyState = "copied";
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => {
-      copy.querySelector("span").textContent = "Copy";
+      copyState = "copy";
+      renderStatus();
     }, 2000);
   } catch {
     if (output !== result.textContent) return;
     window.getSelection()?.selectAllChildren(result);
-    copied.textContent = "Text selected. Use your device’s Copy command.";
+    clearTimeout(copyTimer);
+    copyState = "selected";
   }
+  renderStatus();
 });

@@ -6,29 +6,45 @@
     <meta
       name="description"
       content="Turn Japanese text into vertical columns of plain text. Choose the height, keep words together and copy the result."
+      data-attr="content"
+      data-ja="日本語の文章を縦書きのプレーンテキストに変換します。1列の文字数を指定でき、単語のまとまりを保ったまま変換してコピーできます。"
     />
-    <title>Tategaki — Japanese vertical writing</title>
+    <title data-ja="Tategaki — 日本語の縦書き変換">Tategaki — Japanese vertical writing</title>
     <link rel="icon" href="/seal.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/web/style.css" />
     <script type="module" src="/web/app.js"></script>
   </head>
   <body>
-    <header class="brand wrapper">
-      <img src="/seal.svg" width="36" height="36" alt="" />Tategaki
+    <header class="wrapper">
+      <div class="brand" lang="en">
+        <img src="/seal.svg" width="36" height="36" alt="" />Tategaki
+      </div>
+      <button type="button" id="language" lang="ja" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <ellipse cx="12" cy="12" rx="4" ry="9" />
+          <path d="M3 12h18" />
+        </svg>
+        <span data-ja="English">日本語</span>
+      </button>
     </header>
     <main class="wrapper">
       <section class="intro">
         <div>
-          <h1>Japanese vertical writing<span>。</span></h1>
-          <p>Turn Japanese text into vertical columns you can copy and paste.</p>
+          <h1><span data-ja="日本語を縦書きに">Japanese vertical writing</span><span>。</span></h1>
+          <p data-ja="文章を縦書きに変換して、そのままコピーできます。">
+            Turn Japanese text into vertical columns you can copy and paste.
+          </p>
         </div>
         <img src="/fuji.svg" width="300" height="135" alt="" />
       </section>
-      <form id="converter">
+      <form id="converter" novalidate>
         <section class="sheet input">
           <div class="bar">
-            <h2><label for="text">Japanese text</label></h2>
-            <button type="button" class="example" id="example">Try an example</button>
+            <h2><label for="text" data-ja="日本語の文章">Japanese text</label></h2>
+            <button type="button" class="example" id="example" data-ja="例文を試す">
+              Try an example
+            </button>
           </div>
           <div class="field">
             <textarea
@@ -36,14 +52,16 @@
               lang="ja"
               rows="6"
               spellcheck="false"
-              placeholder="ここに日本語を入力…"
+              placeholder="Enter Japanese text here…"
+              data-attr="placeholder"
+              data-ja="ここに日本語を入力…"
               aria-describedby="counter feedback"
               required
             ></textarea>
             <div id="counter"><span id="count">0</span> / <span id="limit"></span></div>
           </div>
           <div class="controls">
-            <label for="height">Column height</label>
+            <label for="height" data-ja="1列の文字数">Column height</label>
             <div class="select">
               <select id="height"></select>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -57,7 +75,7 @@
         </section>
         <section class="sheet output" aria-labelledby="output-heading">
           <div class="bar">
-            <h2 id="output-heading">Vertical text</h2>
+            <h2 id="output-heading" data-ja="縦書き">Vertical text</h2>
             <button type="button" class="copy" id="copy" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="8" y="8" width="12" height="13" rx="2" />
@@ -68,15 +86,29 @@
           </div>
           <div class="paper">
             <div id="empty">
-              <span lang="ja" aria-hidden="true">縦書き</span>Your result will appear here
+              <span lang="ja" aria-hidden="true">縦書き</span>
+              <p data-ja="ここに変換結果が表示されます">Your result will appear here</p>
             </div>
-            <pre id="result" aria-label="Converted text" lang="ja" tabindex="0" hidden></pre>
+            <pre
+              id="result"
+              aria-label="Converted text"
+              data-attr="aria-label"
+              data-ja="変換結果"
+              lang="ja"
+              tabindex="0"
+              hidden
+            ></pre>
           </div>
           <p role="status" class="feedback" id="copy-status"></p>
         </section>
       </form>
-      <noscript>Enable JavaScript to convert text.</noscript>
-      <footer>Text is sent for conversion only. It isn’t saved.</footer>
+      <noscript>
+        Enable JavaScript to convert text.
+        <span lang="ja">変換するにはJavaScriptを有効にしてください。</span>
+      </noscript>
+      <footer data-ja="入力した文章は変換にのみ使用し、保存しません。">
+        Text is sent for conversion only. It isn’t saved.
+      </footer>
     </main>
   </body>
 </html>

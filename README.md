@@ -4,6 +4,8 @@ Convert Japanese into plain text that reads down each column, from right to left
 
 ## Website
 
+The interface uses the first English or Japanese language in the browser’s preference list and defaults to English. Use **日本語** or **English** in the header to switch without losing your text or result. The browser remembers a manual choice in local storage when available.
+
 The [deployment guide](DEPLOYMENT.md) covers Cloudflare Workers Builds from GitHub, private testing, publication and recovery. The default configuration keeps both the public address and preview URLs off.
 
 For local development, use Node.js 24.22 or newer in the 24.x line, pnpm 11.25.0 and a running Docker-compatible engine with Linux AMD64 support. No Cloudflare sign-in is needed for local development.
