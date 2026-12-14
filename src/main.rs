@@ -30,8 +30,14 @@ fn load_dictionary() -> Result<JapaneseDictionary> {
     )?)
 }
 
-fn words(text: &str) -> Result<Vec<&str>> {
-    let mut tokenizer = StatefulTokenizer::new(load_dictionary()?, Mode::C);
+fn split_words(text: &str) -> Result<Vec<&str>> {
+    // Use Mode::B for coarse splitting, so we can split larger entities up if needed
+    // an example:
+    // A — Fine	    国家 / 公務 / 員	外国 / 人 / 参政 / 権
+    // B — Medium	国家 / 公務員	外国人 / 参政権
+    // C — Coarse	国家公務員
+    let mut tokenizer = StatefulTokenizer::new(load_dictionary()?, Mode::B);
+
     // Both fields are used by Sudachi's numeric joiner.
     tokenizer.set_subset(InfoSubset::POS_ID | InfoSubset::NORMALIZED_FORM);
     tokenizer.reset().push_str(text);
@@ -81,7 +87,7 @@ fn vertical(text: &str, height: usize) -> Result<String> {
     }
 
     let mut columns = vec![Vec::new()];
-    for word in words(text)? {
+    for word in split_words(text)? {
         if columns.last().unwrap().len() + word.chars().count() > height {
             columns.push(Vec::new());
         }

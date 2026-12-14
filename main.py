@@ -17,7 +17,7 @@ def load_model() -> Tokenizer:
 
     # Sudachi's numeric joiner reads both fields, even for surface-only output.
     return Dictionary(dict="core").create(
-        mode=SplitMode.C, fields={"pos", "normalized_form"}
+        mode=SplitMode.B, fields={"pos", "normalized_form"}
     )
 
 
