@@ -3,8 +3,14 @@ name = "vertical-writing"
 version = "0.1.0"
 edition = "2021"
 publish = false
+default-run = "vertical-writing"
 
 [dependencies]
 memmap2 = "0.9"
 sudachi = { git = "https://github.com/WorksApplications/sudachi.rs.git", tag = "v0.6.11" }
 unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time", "signal"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+serde_json = "1"

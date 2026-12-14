@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Turn Japanese text into vertical columns of plain text. Choose the height, keep words together and copy the result."
+    />
+    <title>Tategaki — Japanese vertical writing</title>
+    <link rel="icon" href="/seal.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/web/style.css" />
+    <script type="module" src="/web/app.js"></script>
+  </head>
+  <body>
+    <header class="mast wrapper">
+      <div class="brand"><img src="/seal.svg" width="36" height="36" alt="" />Tategaki</div>
+      <a href="#guide"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9 9a3 3 0 1 1 4.6 2.5Q12 12.5 12 14m0 3v.1" /></svg
+        >How to use</a
+      >
+    </header>
+    <main class="wrapper">
+      <section class="intro">
+        <div>
+          <h1>Japanese vertical writing<span>。</span></h1>
+          <p>Turn Japanese text into vertical columns you can copy and paste.</p>
+        </div>
+        <img src="/fuji.svg" width="300" height="135" alt="" />
+      </section>
+      <form id="converter">
+        <section class="sheet input">
+          <div class="bar">
+            <h2><label for="text">Japanese text</label></h2>
+            <button type="button" class="example" id="example">Try an example</button>
+          </div>
+          <div class="field">
+            <textarea
+              id="text"
+              lang="ja"
+              rows="6"
+              spellcheck="false"
+              placeholder="ここに日本語を入力…"
+              aria-describedby="counter feedback"
+              required
+            ></textarea>
+            <div id="counter"><span id="count">0</span> / <span id="limit"></span></div>
+          </div>
+          <div class="controls">
+            <label for="height">Column height</label>
+            <div class="select">
+              <select id="height"></select>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </div>
+            <button type="submit" id="convert" class="primary">
+              <span>Convert</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+            </button>
+          </div>
+          <p role="status" class="feedback" id="feedback"></p>
+        </section>
+        <section class="sheet output" aria-labelledby="output-heading">
+          <div class="bar">
+            <h2 id="output-heading">Vertical text</h2>
+            <button type="button" class="copy" id="copy" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="8" y="8" width="12" height="13" rx="2" />
+                <path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1" />
+              </svg>
+              <span>Copy</span>
+            </button>
+          </div>
+          <div class="paper">
+            <div id="empty">
+              <span lang="ja" aria-hidden="true">縦書き</span>Your result will appear here
+            </div>
+            <pre id="result" aria-label="Converted text" lang="ja" tabindex="0" hidden></pre>
+          </div>
+          <p role="status" class="feedback" id="copy-status"></p>
+        </section>
+      </form>
+      <noscript>Enable JavaScript to convert text.</noscript>
+      <section id="guide" aria-labelledby="guide-heading">
+        <h2 id="guide-heading">How to use</h2>
+        <ol>
+          <li>
+            <h3>Enter your text</h3>
+            <p>Each line starts a new column. Leave a blank line for an empty column.</p>
+          </li>
+          <li>
+            <h3>Choose a height</h3>
+            <p>
+              Set the number of characters per column. Long words stay together, even if they go
+              past that height.
+            </p>
+          </li>
+          <li>
+            <h3>Convert and copy</h3>
+            <p>
+              Read downwards from the right. For the best alignment, paste into a monospaced font.
+            </p>
+          </li>
+        </ol>
+      </section>
+      <footer>Text is sent for conversion only. It isn’t saved.</footer>
+    </main>
+  </body>
+</html>

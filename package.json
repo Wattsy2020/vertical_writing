@@ -1,0 +1,27 @@
+{
+  "name": "vertical-writing",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "playwright test",
+    "verify": "pnpm check && pnpm test",
+    "benchmark": "node tools/benchmark.mjs",
+    "benchmark:private": "node tools/benchmark.mjs --private",
+    "deploy:private": "node tools/subdomain.mjs && cf deploy",
+    "deploy:public": "node tools/subdomain.mjs && cf deploy --mode public"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/workers-types": "5.20261210.1",
+    "@playwright/test": "1.66.0",
+    "cf": "1.1.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "wrangler": "4.173.1"
+  }
+}

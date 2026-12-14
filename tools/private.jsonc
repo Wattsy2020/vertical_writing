@@ -1,0 +1,9 @@
+{
+  "name": "vertical-writing-local-benchmark",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": false,
+  "preview_urls": false,
+  "services": [
+    { "binding": "CONVERTER", "service": "vertical-writing", "remote": true }
+  ]
+}
