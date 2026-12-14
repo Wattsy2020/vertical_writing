@@ -1,0 +1,10 @@
+[package]
+name = "vertical-writing"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+memmap2 = "0.9"
+sudachi = { git = "https://github.com/WorksApplications/sudachi.rs.git", tag = "v0.6.11" }
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
