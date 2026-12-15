@@ -10,3 +10,4 @@ web/*
 !uv.lock
 !build_native.py
 !LICENSE
+!compact_dictionary.py

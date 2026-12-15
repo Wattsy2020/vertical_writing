@@ -65,7 +65,48 @@ uv run --locked python build_native.py
 echo "東京都に行った。" | ./target/release/vertical-writing 3
 ```
 
-Keep `vertical-writing.dict` beside the executable. The build checks the pinned dictionary's SHA-256 and creates a separate 207 MiB copy with two leading padding bytes. This aligns the dictionary's lookup table in memory, saving a 26 MiB copy at each startup. The installed dictionary stays unchanged. Recheck the alignment and checksum when upgrading SudachiDict.
+Keep `vertical-writing.dict` (73.1 MiB) and `vertical-writing.unk` (1.8 KiB) beside the executable. The native CLI and service memory-map the compact dictionary. The service verifies it on startup with a bounded read buffer. The installed Python dictionary stays unchanged.
+
+## Compact Mode B dictionary
+
+[The compiler](compact_dictionary.py) verifies the pinned SudachiDict-core and SudachiPy resources. It shares identical transition rows and columns, rewrites the unknown-word rules to use the new IDs, and shares word records and candidate lists. It keeps all indexed spellings, scores and candidate order. The trie is aligned so Sudachi can borrow it directly.
+
+Use this file only for the formatter's Mode B word boundaries. The formatter reads surface text from the input. The compact records keep split widths and the data needed by the numeric joiner. They omit readings, lemmas, synonyms and Mode A splits. Compiling the dictionary takes more memory than serving it and happens offline. When upgrading Sudachi, recheck the binary layout, plugins, hashes and [boundary comparisons](test_dictionary.py).
+
+## Optional Cloudflare Worker build
+
+The default website still forwards to the Rust container. To build and test the same converter inside a local Worker, install the dependencies above and run these commands from the repository root.
+
+```sh
+rustup target add wasm32-unknown-unknown
+uv run --locked python build_wasm.py
+node_modules/.pnpm/workerd@*/node_modules/workerd/bin/workerd test test/wasm.capnp
+```
+
+[The Wasm build](build_wasm.py) stages a copy of Sudachi 0.6.11 under `target/wasm-build`, supplies its 32-bit hash seed, disables native plugin loading and embeds the remapped unknown-word rules. It writes `target/release/vertical-writing.wasm` and a separate `vertical-writing.dict`. The Wasm module caps linear memory at 104 MiB. [Cloudflare's 128 MB limit](https://developers.cloudflare.com/workers/platform/limits/#memory) includes JavaScript and Wasm in the same isolate.
+
+For a Worker-only deployment, import the Wasm as a compiled module and store the dictionary in an [R2 bucket](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/). The following example assumes a binding named `DICTIONARY` and a module in `worker/`. Call `forward` from the existing request validator.
+
+```js
+import module from "../target/release/vertical-writing.wasm";
+import { createConverter } from "./wasm.mjs";
+
+const getConverter = createConverter(module);
+
+async function forward(env, body) {
+  const converter = await getConverter(async () => {
+    const object = await env.DICTIONARY.get("vertical-writing.dict");
+    if (!object) throw new Error("Missing dictionary");
+    return object.body;
+  });
+  const { text, height } = JSON.parse(body);
+  return converter.convert(text, height);
+}
+```
+
+Keep `getConverter` at module scope so concurrent first requests share one download. [The loader](worker/wasm.mjs) streams the bytes into their final Wasm allocation and checks SHA-256 before parsing. Calling `arrayBuffer()` on the object would hold a second 73.1 MiB copy. Each new isolate still needs the initial download. Check cold-start CPU time on the intended plan, especially with the [10 ms Free plan allowance](https://developers.cloudflare.com/workers/platform/limits/#cpu-time).
+
+The [local test](test/wasm.mjs) uses a disk stream in place of R2. It checks concurrent initialization, rendering and input limits, then runs 200 conversions of 2,000 characters each. Linear memory reached 75.94 MiB after load and 86.06 MiB during the test. The test fails above 96 MiB. These measurements exclude the host runtime and JavaScript.
 
 ## Python usage
 
