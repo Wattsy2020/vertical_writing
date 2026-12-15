@@ -2,3 +2,13 @@
 /target/
 __pycache__/
 *.py[cod]
+/node_modules/
+/dist/
+/.wrangler/
+/.cf/
+.env
+.env.*
+.dev.vars*
+/test-results/
+/playwright-report/
+/.cloudflare/

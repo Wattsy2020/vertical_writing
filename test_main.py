@@ -11,10 +11,10 @@ ROOT = Path(__file__).resolve().parent
 NATIVE = ROOT / "target" / "release" / ("vertical-writing.exe" if os.name == "nt" else "vertical-writing")
 EXAMPLE = "これは日本語で書かれた文です。このプログラムはどの文を縦書きにできる機能を持っています"
 
-# Captured from the original ja_ginza_electra 5.2.0 pipeline.
+# Original GiNZA examples, with compound boundaries updated for Sudachi Mode B.
 TOKENS = {
     "国立国語研究所で東京都の外国人参政権について聞いた。": [
-        "国立国語研究所", "で", "東京都", "の", "外国人参政権", "に", "つい", "て", "聞い", "た", "。"
+        "国立", "国語", "研究所", "で", "東京都", "の", "外国人", "参政権", "に", "つい", "て", "聞い", "た", "。"
     ],
     "すもももももももものうち。": ["すもも", "も", "もも", "も", "もも", "の", "うち", "。"],
     "犬が走る。猫も走る！なぜ？": ["犬", "が", "走る", "。", "猫", "も", "走る", "！", "なぜ", "？"],
