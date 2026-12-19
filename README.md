@@ -8,17 +8,17 @@ The interface uses the first English or Japanese language in the browser’s pre
 
 The [deployment guide](DEPLOYMENT.md) covers Cloudflare Workers Builds from GitHub, private testing, publication and recovery. The default configuration keeps both the public address and preview URLs off.
 
-For local development, use Node.js 24.22 or newer in the 24.x line, pnpm 11.25.0 and a running Docker-compatible engine with Linux AMD64 support. No Cloudflare sign-in is needed for local development.
+Use Node.js 24.22 or newer in the 24.x line, pnpm 11.25.0, [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Rust](https://rustup.rs/). Local development needs no Cloudflare sign-in.
 
 ```sh
+rustup target add wasm32-unknown-unknown
 pnpm install --frozen-lockfile
-pnpm run verify
 pnpm dev
 ```
 
-Open the local URL printed by Vite. The first build downloads and verifies the dictionary and compiles Rust. Restart the dev server after changing the container code.
+Open the local URL printed by Vite. The dev, build and deploy commands build the Wasm converter and dictionary assets first. Restart the dev server after changing Rust or the dictionary compiler.
 
-The browser sends JSON to `POST /api/convert` on the same origin. The Worker validates the input, limits requests and routes them to a single Rust container. For example, the website converts `{"text":"犬\n東京都","height":2}` to two adjacent columns.
+The browser sends JSON to `POST /api/convert` on the same origin. The Worker validates the input, limits requests and calls one named Durable Object running the Rust converter in WebAssembly. For example, the website converts `{"text":"犬\n東京都","height":2}` to two adjacent columns.
 
 ```text
 東 犬
@@ -28,23 +28,30 @@ The browser sends JSON to `POST /api/convert` on the same origin. The Worker val
 
 Copy preserves the padding spaces and newlines. Pasting into a proportional font can change the alignment. The command line tools retain their original single-line input and padding behavior.
 
-The shared [limits](web/limits.json) allow 2,000 Unicode scalar values after line ending normalization, heights 1–40 (default 8), a 32 KiB request and 32,768 output cells. A long word can enlarge every column, so the Rust service checks the padded dimensions before rendering. The application keeps submitted text out of persistent storage, logs and caches.
+The shared [limits](web/limits.json) allow 2,000 Unicode scalar values after line ending normalization, heights 1–40 (default 8), a 32 KiB request and 32,768 output cells. A long word can enlarge every column, so the converter checks the padded dimensions before rendering. The application keeps submitted text out of persistent storage, logs and caches.
+
+## How the dictionary stays warm
+
+[The Worker](worker/index.ts) routes all conversions and a [once-a-minute schedule](cloudflare.config.ts) to the same `Converter` object named `primary`. Each scheduled call renews a single 12-minute timer and makes sure the dictionary is ready. The timer bridges delayed or missed calls. The next scheduled call or conversion reloads after a restart. [Cloudflare can restart an object](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/) for deployments, runtime updates or relocation. See [operations and usage](DEPLOYMENT.md#usage-and-recovery) for the budget and checks.
+
+[The build](build_wasm.py) adapts a staged copy of Sudachi 0.6.11 for 32-bit Wasm with built-in plugins. It embeds the remapped unknown-word rules and packages the dictionary as 19 static assets of at most 4 MiB each. [The loader](worker/wasm.mjs) streams each part directly from the assets binding into Wasm, then verifies SHA-256. The Worker handles external `/api/*` requests first and only exposes the conversion endpoint. Concurrent callers share initialization. No separate bucket or manual dictionary upload is needed.
+
+The module caps linear memory at 104 MiB. The [workerd test](test/wasm.mjs) checks integrity, retries, concurrent initialization, output and the 96 MiB regression threshold. In local tests, Wasm used 75.94 MiB after loading and peaked at 86.06 MiB during 200 conversions of 2,000 characters each. [Cloudflare's isolate limit](https://developers.cloudflare.com/workers/platform/limits/#memory) also includes JavaScript.
 
 ## Check a change
 
 ```sh
-uv sync --locked
+pnpm run verify
+pnpm build
+pnpm run test:wasm
+pnpm exec playwright install chromium
+pnpm run test:browser
 uv run --locked python build_native.py
 cargo test --release --locked
 uv run --locked python -m unittest -v
-uv run --locked python test/service.py -v
-pnpm run verify
-pnpm exec playwright install chromium
-pnpm run test:browser
-pnpm build
 ```
 
-The browser tests start the dev server or reuse one on port 5173. Set `BROWSER_CHANNEL=chrome` to use an installed Chrome instead. The Cloudflare build compiles the Worker and static files and builds the Docker image, including the Rust library tests. It does not deploy.
+The browser tests start the dev server or reuse one on port 5173. Set `BROWSER_CHANNEL=chrome` to use an installed Chrome. They invoke the local schedule, wait through the usual idle hibernation window, then check two concurrent conversions. `pnpm build` creates the deployment package locally.
 
 ## Command line installation
 
@@ -65,7 +72,13 @@ uv run --locked python build_native.py
 echo "東京都に行った。" | ./target/release/vertical-writing 3
 ```
 
-Keep `vertical-writing.dict` beside the executable. The build checks the pinned dictionary's SHA-256 and creates a separate 207 MiB copy with two leading padding bytes. This aligns the dictionary's lookup table in memory, saving a 26 MiB copy at each startup. The installed dictionary stays unchanged. Recheck the alignment and checksum when upgrading SudachiDict.
+Keep `vertical-writing.dict` (73.1 MiB) and `vertical-writing.unk` (1.8 KiB) beside the executable. The offline CLI memory-maps the compact dictionary. The installed Python dictionary stays unchanged.
+
+## Compact Mode B dictionary
+
+[The compiler](compact_dictionary.py) verifies the pinned SudachiDict-core and SudachiPy resources. It shares identical transition rows and columns, rewrites the unknown-word rules to use the new IDs, and shares word records and candidate lists. It keeps all indexed spellings, scores and candidate order. The trie is aligned so Sudachi can borrow it directly.
+
+Use this file only for the formatter's Mode B word boundaries. The formatter reads surface text from the input. The compact records keep split widths and the data needed by the numeric joiner. They omit readings, lemmas, synonyms and Mode A splits. Compiling the dictionary takes more memory than serving it and happens offline. When upgrading Sudachi, recheck the binary layout, plugins, hashes and [boundary comparisons](test_dictionary.py).
 
 ## Python usage
 

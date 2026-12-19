@@ -1,7 +1,5 @@
-use memmap2::MmapOptions;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-use std::{env, error::Error, fs::File, sync::LazyLock};
+use std::{error::Error, sync::LazyLock};
 use sudachi::{
     analysis::{stateful_tokenizer::StatefulTokenizer, Mode},
     config::Config,
@@ -14,30 +12,30 @@ use sudachi::{
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-pub fn server_dictionary() -> Result<JapaneseDictionary> {
-    let path = env::current_exe()?.with_file_name("vertical-writing.dict");
-    load_file(&path, true)
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
+
+const DICT_BYTES: usize = 76_637_367;
+const DICT_SHA256: &str = "dbc496b5c2c58739142bcc03541fcc11c0f2507382c68b4cf9f39871daed42f7";
+
+fn dictionary_config() -> Result<Config> {
+    let mut config = Config::new_embedded()?;
+    // The compact matrix reserves ID 1 for the original fallback ID 5968.
+    let fallback = &mut config.oov_provider_plugins[1];
+    fallback["leftId"] = 1.into();
+    fallback["rightId"] = 1.into();
+    Ok(config)
 }
 
-fn load_file(path: &std::path::Path, verify: bool) -> Result<JapaneseDictionary> {
-    let file = File::open(path)
-        .map_err(|e| format!("Run build_native.py to prepare the dictionary ({e})"))?;
-    if file.metadata()?.len() != 217_466_039 + 2 {
-        return Err("Unexpected dictionary size. Run build_native.py again.".into());
+fn load_dictionary(config: &Config, storage: Storage) -> Result<JapaneseDictionary> {
+    if storage.as_ref().len() != DICT_BYTES || storage.as_ref().as_ptr().align_offset(4) != 0 {
+        return Err("Wrong dictionary size or alignment. Rebuild with build_native.py.".into());
     }
-    // SAFETY: The trusted dictionary is read-only. The build replaces it
-    // atomically, never overwriting a live mapping. Skip the alignment prefix.
-    let mapping = unsafe { MmapOptions::new().offset(2).map(&file)? };
-    if verify
-        && format!("{:x}", Sha256::digest(&mapping[..]))
-            != "53fa281d11eef3769712fe1c3c892117338f9892bee6daf4dad51daa5281bb6f"
-    {
-        return Err("Unexpected dictionary checksum".into());
-    }
-    let storage = SudachiDicData::new(Storage::File(mapping));
     Ok(JapaneseDictionary::from_cfg_storage_with_embedded_chardef(
-        &Config::new_embedded()?,
-        storage,
+        config,
+        SudachiDicData::new(storage),
     )?)
 }
 
@@ -65,7 +63,7 @@ fn split_words<'a>(text: &'a str, dictionary: &JapaneseDictionary) -> Result<Vec
             .all(|c| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
         {
             // spaCy consumes a single space after a word as trailing whitespace.
-            gap_start.get_or_insert(start + usize::from(start > 0 && word == " "));
+            gap_start.get_or_insert_with(|| start + usize::from(start > 0 && word == " "));
             continue;
         }
         if let Some(gap) = gap_start.take() {
@@ -95,7 +93,7 @@ pub static LIMITS: LazyLock<Limits> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../web/limits.json")).expect("valid build-time limits")
 });
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Invalid {
     Input,
     TooLarge,
@@ -144,18 +142,28 @@ fn render(columns: &[Vec<char>], limit: usize) -> Option<String> {
     Some(out)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+/// Format a single line using the CLI's original padding rules.
+///
+/// # Errors
+/// Returns an error if dictionary loading, tokenization or rendering fails.
 pub fn cli_vertical(text: &str, height: usize) -> Result<String> {
     let mut columns = Vec::new();
     if short_line(text, height) {
         columns.push(text.chars().collect());
     } else {
-        let path = env::current_exe()?.with_extension("dict");
-        let dictionary = load_file(&path, false)?;
+        let path = std::env::current_exe()?.with_extension("dict");
+        let dictionary = native::load_file(&path, false)?;
         add_line(&mut columns, text, height, &dictionary, true)?;
     }
     render(&columns, usize::MAX).ok_or_else(|| "Output too large".into())
 }
 
+/// Format text for the website, starting a new column at each line break.
+///
+/// # Errors
+/// Returns [`Invalid::Input`] for empty text, an invalid height or a tokenization
+/// failure, and [`Invalid::TooLarge`] for input or output beyond [`LIMITS`].
 pub fn convert(
     text: &str,
     height: usize,
@@ -193,10 +201,11 @@ mod tests {
         assert!(render(&columns, 10).is_some());
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn one_break_one_column() {
         let path = std::path::Path::new("target/release/vertical-writing.dict");
-        let dict = load_file(path, true).unwrap();
+        let dict = native::load_file(path, true).unwrap();
         let check = |text, h| convert(text, h, &dict).unwrap();
         assert_eq!(
             check("東京都に行った。", 3),

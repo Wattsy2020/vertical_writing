@@ -33,7 +33,7 @@ async function readBody(request: Request) {
 export async function convertRequest(
   request: Request,
   limiter: RateLimit,
-  forward: (body: string) => Promise<Response>,
+  forward: (text: string, height: number) => Promise<Response>,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname !== path) return error(404);
@@ -71,8 +71,10 @@ export async function convertRequest(
   const normalized = text.replace(/\r\n?/g, "\n");
   if ([...normalized].length > limits.characters) return error(413);
 
-  // Reconstruct the request. Never forward cookies, user headers or arbitrary URLs.
-  const result = await forward(JSON.stringify({ text: normalized, height }));
+  // Cloudflare clocks advance on I/O. Measure the whole Durable Object call.
+  const start = performance.now();
+  const result = await forward(normalized, height);
+  const elapsed = performance.now() - start;
   if (!result.ok) {
     await result.body?.cancel();
     return error([400, 413].includes(result.status) ? result.status : 503);
@@ -83,7 +85,7 @@ export async function convertRequest(
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
   });
-  const timing = result.headers.get("Server-Timing");
-  if (timing) headers.set("Server-Timing", timing);
+  const state = result.headers.get("X-Converter-State") === "warm" ? "warm" : "cold";
+  headers.set("Server-Timing", `convert;dur=${elapsed.toFixed(3)};desc="${state}"`);
   return new Response(result.body, { headers });
 }

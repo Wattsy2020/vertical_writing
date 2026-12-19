@@ -2,6 +2,23 @@ import { test, expect } from "@playwright/test";
 
 test.use({ locale: "en-US" });
 
+test("scheduled warmup and requests use the same resident dictionary", async ({ request }) => {
+  const warm = () => request.get("/cdn-cgi/local/scheduled", { params: { cron: "* * * * *" } });
+  const convert = () => request.post("/api/convert", { data: { text: "犬\n東京都", height: 2 } });
+  const event = await warm();
+  expect(await event.text()).toBe("ok");
+  // Wait longer than a hibernatable object's normal 10-second idle window.
+  await new Promise((resolve) => setTimeout(resolve, 12_000));
+  const [first, second, renewal] = await Promise.all([convert(), convert(), warm()]);
+  expect(await renewal.text()).toBe("ok");
+  for (const result of [first, second]) {
+    expect(result.status()).toBe(200);
+    expect(result.headers()["server-timing"]).toContain('desc="warm"');
+    expect(await result.text()).toBe("東 犬 \n京 　 \n都 　 \n");
+  }
+  expect((await request.get("/api/dictionary/0.bin")).status()).toBe(404);
+});
+
 for (const [width, height] of [
   [1350, 920],
   [390, 844],

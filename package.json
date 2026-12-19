@@ -4,16 +4,19 @@
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
-    "dev": "cf dev",
-    "build": "cf build",
+    "wasm": "sh tools/build-wasm.sh",
+    "dev": "pnpm run wasm && vite",
+    "build": "pnpm run wasm && cf build",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
     "test:browser": "playwright test",
+    "test:wasm": "node_modules/.pnpm/workerd@*/node_modules/workerd/bin/workerd test test/wasm.capnp",
     "verify": "pnpm check && pnpm test",
     "benchmark": "node tools/benchmark.mjs",
     "benchmark:private": "node tools/benchmark.mjs --private",
-    "deploy:private": "node tools/subdomain.mjs && cf deploy",
-    "deploy:public": "node tools/subdomain.mjs && cf deploy --mode public"
+    "prepare:deploy": "pnpm run wasm && pnpm run test:wasm && node tools/subdomain.mjs",
+    "deploy:private": "pnpm run prepare:deploy && cf deploy",
+    "deploy:public": "pnpm run prepare:deploy && cf deploy --mode public"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.3",

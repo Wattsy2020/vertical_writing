@@ -1,13 +1,13 @@
 # Deploy Tategaki from GitHub
 
-Use [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) to publish from GitHub. Cloudflare builds the Dockerfile and serves the site. This path needs no local CLI login to deploy. The private benchmark needs separate authenticated access.
+The deployment consists of one Cloudflare Worker, its static assets, and one SQLite-backed Durable Object named `primary` in the `Converter` namespace. The object runs the Rust converter in WebAssembly. The Worker forwards valid requests and scheduled calls to that same name. The dictionary ships as part of the versioned assets. There is no separate database setup or upload.
 
 ## Connect once, after review
 
-1. Merge the reviewed changes into `main` when ready. Confirm the target Cloudflare account and [Workers Paid pricing](https://developers.cloudflare.com/containers/platform/pricing/). The subscription starts at US$5 per month and usage over the included allowances costs extra.
-2. Under **Workers & Pages → Create application → GitHub**, grant Cloudflare access to the intended repository. Select `Wattsy2020/vertical_writing`. Use a new Worker, or connect the existing project with the same name from its Build settings. Check that the name is available and belongs to this project.
-3. Use the settings below before starting the build. The [deployment commands](https://developers.cloudflare.com/containers/guides/deploy/#deploy-with-workers-builds) compile the site and deploy the Worker and container together. The project pins Node and pnpm. Keep automatic dependency installation enabled.
-4. Check the [build token](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token) has Workers Scripts Edit and [Containers Edit](https://developers.cloudflare.com/fundamentals/api/reference/permissions/) on the target account. The generated token may need the container permission added. Keep the token in Cloudflare. Never put a credential in Git, browser code or a build log.
+1. Confirm the intended account has [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) and enough available Durable Object usage. Merge the reviewed changes into `main` when ready.
+2. Under **Workers & Pages → Create application → GitHub**, grant [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) access to `Wattsy2020/vertical_writing`. Reuse the existing `tategaki` Worker if it already exists. A second deployment with a different name and its own schedule would consume another object's duration.
+3. Configure the build below. Keep automatic dependency installation enabled. The repository pins Node and pnpm. [The build script](tools/build-wasm.sh) uses uv and installs the pinned Rust toolchain for the ephemeral Workers Builds environment. On a local machine, follow the [local setup](README.md#website).
+4. Keep the Workers Builds [deployment token](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token) in Cloudflare. The deployment needs permission to update the Worker and its triggers. Keep credentials out of the repository and browser.
 
 | Setting | Value |
 | --- | --- |
@@ -15,36 +15,33 @@ Use [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/
 | Root | Repository root |
 | Production branch | `main` |
 | Build command | `pnpm run verify` |
-| First deploy command | `pnpm run deploy:private` |
-| Non-production builds | Off. The container needs a full deployment and does not support Worker previews. |
-| Deploy command after release | `pnpm run deploy:public` |
+| Initial private deploy command | `pnpm run deploy:private` |
+| Non-production deployments | Off |
+| Deploy command after publication | `pnpm run deploy:public` |
 
-[cloudflare.config.ts](cloudflare.config.ts) defines static asset routing, the Worker, rate limiter, Durable Object and named image. [Dockerfile](Dockerfile) builds the Linux AMD64 service from locked dependencies. It verifies the pinned Sudachi dictionary and runs the service as an unprivileged user. The Durable Object starts one Basic instance, disables outbound internet access and allows it to sleep after ten minutes of inactivity.
+Both deploy commands compile the Wasm and dictionary, run the workerd integrity and memory checks and then invoke `cf deploy`. The [configuration](cloudflare.config.ts) keeps public and preview URLs off by default. The schedule runs on private deployments too. If this Worker is already public, the private command disables its workers.dev route.
 
-**Account subdomain.** Reuse the account's `workers.dev` subdomain. If Cloudflare prompts for one during setup, choose an available name there. For automated provisioning, [tools/subdomain.mjs](tools/subdomain.mjs) accepts an optional `WORKERS_SUBDOMAIN` label with `CLOUDFLARE_ACCOUNT_ID` and a scoped `CLOUDFLARE_API_TOKEN` from a secure environment. It checks the [account subdomain](https://developers.cloudflare.com/api/workers/subdomains/methods/get/) and creates one only on an explicit missing-subdomain response. It keeps any existing name. Both deploy scripts reject non-main Workers Builds runs.
+Reuse the account's existing workers.dev subdomain. For initial registration, [tools/subdomain.mjs](tools/subdomain.mjs) accepts an optional `WORKERS_SUBDOMAIN` with `CLOUDFLARE_ACCOUNT_ID` and a scoped `CLOUDFLARE_API_TOKEN` from a secure environment. Both deploy scripts reject non-main Workers Builds runs.
 
-## Verify before opening access
+## Verify before publication
 
-Check the first deployment has no public route or preview address. Record the deployed Worker version, source commit and image digest. The container can take several minutes to become available on the first deploy.
+1. Check that the intended Worker version is live privately, with one `Converter` namespace and one `* * * * *` trigger. [Cron changes can take up to 15 minutes to propagate](https://developers.cloudflare.com/workers/configuration/cron-triggers/). Check the scheduled event outcomes in the dashboard.
+2. Inspect the response to a conversion after at least one successful scheduled event. The `Server-Timing` header reports the Worker-to-object round trip in milliseconds, including routing, queueing and any load. A `desc="warm"` result means the dictionary was ready when the call arrived. A `desc="cold"` result includes initialization or a wait for another caller's initialization.
+3. Run `pnpm run benchmark:private` from a trusted machine with Wrangler credentials and access to the [remote service binding](https://developers.cloudflare.com/workers/local-development/#using-remote-resources-with-durable-objects-and-workflows). The benchmark sends synthetic text and takes about 40 minutes at the public rate limit. It reports cold loads, failures and timing percentiles. The 100 ms check now covers the whole object call, so geography can affect it. The local smoke benchmark uses 28 requests against `pnpm dev` on port 5173. Use a fresh rate-limit window for `pnpm run benchmark`.
+4. After verification, set the deploy command to `pnpm run deploy:public` and check the workers.dev URL while signed out. At height 2, enter 犬 and 東京都 on consecutive lines. Test copy, blank lines and the language switch. Check that `/api/dictionary/0.bin` returns 404. The object reads these files through its [assets binding](https://developers.cloudflare.com/workers/static-assets/binding/).
+5. If migrating an existing installation, confirm the former container application has stopped and has no other users before retiring its cloud resources. Keep the existing `Converter` namespace. The new code never starts the old service.
 
-**Local comparison.** Build the service with `uv run --locked python build_native.py`. Run `./target/release/server`, then run `pnpm run benchmark` in another terminal. To test a local Docker image instead, run the following with a Docker engine that supports Linux AMD64.
+## Usage and recovery
 
-```sh
-docker build --platform linux/amd64 -t vertical-writing:local .
-docker run --rm --platform linux/amd64 --memory=1g --cpus=0.25 -p 127.0.0.1:18080:8080 vertical-writing:local
-# In another terminal
-LOCAL_API=http://127.0.0.1:18080 pnpm run benchmark
-```
+The Worker calls `primary.warm()` once per minute. Each call replaces a single 12-minute timer. A pending timer prevents idle eviction for [up to 15 minutes per operation](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/). The timer covers delayed or missed ticks. The object can still restart during upgrades, relocation or failures. The first subsequent tick or conversion initializes it again, and concurrent calls share that work. A failed checksum or download leaves the object ready to retry. There is no public warmup endpoint.
 
-**Cloudflare measurement.** Use a trusted environment with the project dependencies and credentials for the intended account. Wrangler can use a scoped API token and account ID supplied by a secret manager. Run `pnpm run benchmark:private` from the repo root. This uses a [remote service binding](https://developers.cloudflare.com/workers/local-development/#using-remote-resources-with-durable-objects-and-workflows) to the deployed Worker. The test client stays local. If access fails, check the account and remote binding permissions before continuing.
+[Durable Object pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) bills the full 128 MB per live object. For a 31-day month at continuous residency, the duration calculation is `31 × 86,400 × 0.128 = 342,835.2 GB-s`. Calls to an already active object share its duration.
 
-The hosted run sends synthetic text and is paced for the public rate limit. Allow about 40 minutes. Run it separately from the [time-limited Workers Build](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/). It exercises five cases, with 100 conversions per case at each of two concurrency levels. The service reports only elapsed conversion time through `Server-Timing`. Startup, queuing and transport are outside the **100 ms** target.
+| Usage in a 31-day month | Scheduled operation alone | Paid monthly inclusion | Remaining before other usage |
+| --- | ---: | ---: | ---: |
+| Durable Object duration | 342,835.2 GB-s | 400,000 GB-s | 57,164.8 GB-s |
+| Durable Object requests | 44,640 | 1,000,000 | 955,360 |
 
-Require all measured conversions to succeed in under 100 ms. Record median, p99, maximum, failures and first-request latency. If any case fails, investigate, lower [the limits](web/limits.json) if needed, rebuild privately and repeat. A measured maximum is specific to the test run.
+Every successful dispatch of a conversion adds one object call. The scheduled Worker also uses 44,640 invocations. Worker CPU, requests, builds, other namespaces and other applications share their respective account allowances. The IP rate limiter allows 30 requests per minute per Cloudflare location and does not cap account-wide spending. Monitor account usage, trigger failures, object memory, cold loads and 429/503 rates. The estimates assume one deployed object with no retries.
 
-## Publish and recover
-
-1. After the private checks pass, enable the tested Worker's `workers.dev` address under **Settings → Domains & Routes**. Keep version previews off. Set the production deploy command to `pnpm run deploy:public` for later changes on `main`. The default private command would disable the public address again.
-2. Visit `https://tategaki.<account-subdomain>.workers.dev` while signed out. Check the page, example, manual input and clipboard on desktop and mobile. At height 2, enter 犬 and 東京都 on consecutive lines. Expect adjacent columns. At height 4, separate 東京 and 大阪 by a blank line. Expect one empty column. Repeat after the container sleeps.
-3. Check the deployment version, running image, response headers and usage in Cloudflare. Verify resource names remain stable on updates. The rate limit is approximate and local to each Cloudflare location. It allows 30 requests per minute per source IP. The Rust service accepts two concurrent conversions. Monitor costs and 429/503 rates.
-4. If the first release fails, disable the public address and revert the deploy command to private until fixed. For later failures, pause automatic deployments and [restore the last working Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/). Confirm route settings separately. Keep its image available. The Durable Object checks for a changed [image reference](https://developers.cloudflare.com/containers/guides/image-management/#roll-out-a-named-image-update) and restarts the service when needed. Verify the active image and a real conversion before resuming deployments.
+For recovery, pause automatic deployments and [restore a known good Worker version](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) with its matching assets. Verify the route, trigger and a real conversion. To stop continuous warmup, remove the scheduled trigger in configuration and redeploy. Without renewals the timer expires and the object can hibernate while idle.
