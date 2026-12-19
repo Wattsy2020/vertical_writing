@@ -3,7 +3,7 @@ use memmap2::MmapOptions;
 use sha2::{Digest, Sha256};
 use std::{fs, io, path::Path};
 
-pub(super) fn load_file(path: &Path, verify: bool) -> Result<JapaneseDictionary> {
+pub fn load_file(path: &Path, verify: bool) -> Result<JapaneseDictionary> {
     let mut file = fs::File::open(path)
         .map_err(|e| format!("Run build_native.py to prepare the dictionary ({e})"))?;
     let rules = path.with_extension("unk").canonicalize()?;
@@ -24,5 +24,5 @@ pub(super) fn load_file(path: &Path, verify: bool) -> Result<JapaneseDictionary>
     }
     // SAFETY: build_native.py atomically replaces the trusted, immutable file.
     let mapping = unsafe { MmapOptions::new().map(&file)? };
-    load_dictionary(config, Storage::File(mapping))
+    load_dictionary(&config, Storage::File(mapping))
 }

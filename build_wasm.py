@@ -33,6 +33,38 @@ def patch_loader(loader):
     loader.write_text(code[:start] + "}\n\n" + code[end:])
 
 
+def patch_sudachi_warnings(src):
+    """Make the borrowed return types in the staged 0.6.11 sources explicit."""
+    for file, old, new in [
+        ("analysis/mlist.rs", "Morpheme<T>", "Morpheme<'_, T>"),
+        ("analysis/mlist.rs", "MorphemeIter<T>", "MorphemeIter<'_, T>"),
+        ("analysis/mlist.rs", "Ref<str>", "Ref<'_, str>"),
+        ("analysis/mlist.rs", "Ref<InputBuffer>", "Ref<'_, InputBuffer>"),
+        ("analysis/morpheme.rs", "Ref<str>", "Ref<'_, str>"),
+        ("dic/mod.rs", "SudachiResult<DictionaryLoader>", "SudachiResult<DictionaryLoader<'_>>"),
+        ("dic/build/parse.rs", "DicWriteResult<Cow<str>>", "DicWriteResult<Cow<'_, str>>"),
+        ("dic/character_category.rs", "CharCategoryIter", "CharCategoryIter<'_>"),
+        ("dic/grammar.rs", "SudachiResult<Grammar>", "SudachiResult<Grammar<'_>>"),
+        ("dic/grammar.rs", "&ConnectionMatrix", "&ConnectionMatrix<'_>"),
+        ("dic/lexicon/mod.rs", "SudachiResult<Lexicon>", "SudachiResult<Lexicon<'_>>"),
+    ]:
+        path = src / file
+        code = path.read_text()
+        if f"-> {old} {{" not in code:
+            raise ValueError(f"Unexpected Sudachi signature in {file}: {old}")
+        path.write_text(code.replace(f"-> {old} {{", f"-> {new} {{"))
+
+    # This private iterator is unused. Mode B splitting uses NodeSplitIterator.
+    path = src / "dic/lexicon/word_infos.rs"
+    code = path.read_text()
+    start = code.index("struct SplitIter<'a>")
+    end = "impl FusedIterator for SplitIter<'_> {}"
+    code = code[:start] + code[code.index(end, start) + len(end):]
+    code = code.replace("use std::iter::FusedIterator;\n\n", "")
+    code = code.replace("use crate::dic::lexicon_set::LexiconSet;\n", "")
+    path.write_text(code.rstrip() + "\n")
+
+
 def stage_sudachi():
     command = [
         "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET
@@ -54,6 +86,7 @@ def stage_sudachi():
     fx.write_text(fx.read_text() + '\n#[cfg(target_pointer_width = "32")]\n'
                   'const SEED: usize = SEED32 as usize;\n')
     patch_loader(src / "plugin/loader.rs")
+    patch_sudachi_warnings(src)
 
     # Separate manifest keeps the patch and lockfile local to this build.
     manifest = (ROOT / "Cargo.toml").read_text().replace('default-run = "vertical-writing"', '')

@@ -29,12 +29,12 @@ fn dictionary_config() -> Result<Config> {
     Ok(config)
 }
 
-fn load_dictionary(config: Config, storage: Storage) -> Result<JapaneseDictionary> {
+fn load_dictionary(config: &Config, storage: Storage) -> Result<JapaneseDictionary> {
     if storage.as_ref().len() != DICT_BYTES || storage.as_ref().as_ptr().align_offset(4) != 0 {
         return Err("Wrong dictionary size or alignment. Rebuild with build_native.py.".into());
     }
     Ok(JapaneseDictionary::from_cfg_storage_with_embedded_chardef(
-        &config,
+        config,
         SudachiDicData::new(storage),
     )?)
 }
@@ -63,7 +63,7 @@ fn split_words<'a>(text: &'a str, dictionary: &JapaneseDictionary) -> Result<Vec
             .all(|c| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
         {
             // spaCy consumes a single space after a word as trailing whitespace.
-            gap_start.get_or_insert(start + usize::from(start > 0 && word == " "));
+            gap_start.get_or_insert_with(|| start + usize::from(start > 0 && word == " "));
             continue;
         }
         if let Some(gap) = gap_start.take() {
@@ -93,7 +93,7 @@ pub static LIMITS: LazyLock<Limits> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../web/limits.json")).expect("valid build-time limits")
 });
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Invalid {
     Input,
     TooLarge,
@@ -143,6 +143,10 @@ fn render(columns: &[Vec<char>], limit: usize) -> Option<String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// Format a single line using the CLI's original padding rules.
+///
+/// # Errors
+/// Returns an error if dictionary loading, tokenization or rendering fails.
 pub fn cli_vertical(text: &str, height: usize) -> Result<String> {
     let mut columns = Vec::new();
     if short_line(text, height) {
@@ -155,6 +159,11 @@ pub fn cli_vertical(text: &str, height: usize) -> Result<String> {
     render(&columns, usize::MAX).ok_or_else(|| "Output too large".into())
 }
 
+/// Format text for the website, starting a new column at each line break.
+///
+/// # Errors
+/// Returns [`Invalid::Input`] for empty text, an invalid height or a tokenization
+/// failure, and [`Invalid::TooLarge`] for input or output beyond [`LIMITS`].
 pub fn convert(
     text: &str,
     height: usize,
@@ -192,6 +201,7 @@ mod tests {
         assert!(render(&columns, 10).is_some());
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn one_break_one_column() {
         let path = std::path::Path::new("target/release/vertical-writing.dict");

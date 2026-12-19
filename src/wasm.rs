@@ -1,5 +1,5 @@
 //! Single-instance Worker interface. The host fills the final dictionary
-//! allocation in chunks. No JS ArrayBuffer or Rust copy of the whole file.
+//! allocation in chunks, avoiding a second full-size `ArrayBuffer` or Rust copy.
 use super::{
     convert, dictionary_config, load_dictionary, Invalid, JapaneseDictionary, Storage, DICT_BYTES,
     DICT_SHA256, LIMITS,
@@ -19,7 +19,7 @@ thread_local! {
 }
 
 #[no_mangle]
-pub extern "C" fn dictionary_size() -> usize {
+pub const extern "C" fn dictionary_size() -> usize {
     DICT_BYTES
 }
 
@@ -35,12 +35,12 @@ pub extern "C" fn begin_dictionary() -> *mut u8 {
 }
 
 #[no_mangle]
-pub extern "C" fn expected_sha256() -> *const u8 {
+pub const extern "C" fn expected_sha256() -> *const u8 {
     DICT_SHA256.as_ptr()
 }
 
 /// # Safety
-/// The host must check the streamed bytes against expected_sha256 before
+/// The host must check the streamed bytes against `expected_sha256` before
 /// calling this function. Sudachi trusts the indices in its binary tables.
 #[no_mangle]
 pub unsafe extern "C" fn finish_dictionary() -> bool {
@@ -50,7 +50,7 @@ pub unsafe extern "C" fn finish_dictionary() -> bool {
             return false;
         }
         state.dictionary = dictionary_config()
-            .and_then(|cfg| load_dictionary(cfg, Storage::Owned(bytes)))
+            .and_then(|cfg| load_dictionary(&cfg, Storage::Owned(bytes)))
             .ok();
         state.dictionary.is_some()
     })
@@ -79,7 +79,7 @@ pub extern "C" fn convert_text(height: usize) -> i32 {
         match convert(text, height, dict) {
             Ok(output) => {
                 state.output = output;
-                state.output.len() as i32
+                i32::try_from(state.output.len()).unwrap_or(-413)
             }
             Err(Invalid::Input) => -400,
             Err(Invalid::TooLarge) => -413,
