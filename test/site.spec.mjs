@@ -2,6 +2,30 @@ import { test, expect } from "@playwright/test";
 
 test.use({ locale: "en-US" });
 
+test.describe("Link previews", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("Serve a high-resolution PNG and a font-independent seal", async ({ page, request }) => {
+    await page.goto("/");
+    const icon = await request.get(await page.locator('link[rel="icon"]').getAttribute("href"));
+    expect(icon.ok()).toBe(true);
+    expect(await icon.text()).not.toContain("<text");
+
+    const meta = (key) => page.locator(`meta[property="og:${key}"]`).getAttribute("content");
+    const image = new URL(await meta("image"));
+    expect(image.protocol).toBe("https:");
+    expect(image.origin).toBe(new URL(await meta("url")).origin);
+    expect(await meta("image:width")).toBe("1200");
+    expect(await meta("image:height")).toBe("1200");
+
+    // Fetch the advertised path from the local build, without contacting production.
+    const response = await page.goto(image.pathname);
+    expect(response.headers()["content-type"]).toBe("image/png");
+    await expect(page.locator("img")).toHaveJSProperty("naturalWidth", 1200);
+    await expect(page.locator("img")).toHaveJSProperty("naturalHeight", 1200);
+  });
+});
+
 test("scheduled warmup and requests use the same resident dictionary", async ({ request }) => {
   const warm = () => request.get("/cdn-cgi/local/scheduled", { params: { cron: "* * * * *" } });
   const convert = () => request.post("/api/convert", { data: { text: "犬\n東京都", height: 2 } });
