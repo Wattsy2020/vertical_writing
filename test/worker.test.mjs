@@ -12,12 +12,13 @@ function input(value = valid, headers = {}) {
   });
 }
 const allowed = { limit: async () => ({ success: true }) };
-const never = () => assert.fail("Rejected request woke the container");
+const never = () => assert.fail("Rejected request reached the converter");
 
 test("malformed requests fail before conversion", async () => {
   const cases = [
     [new Request("https://example.test/api/convert"), 405],
     [new Request("https://example.test/api/health"), 404],
+    [new Request("https://example.test/api/dictionary/0.bin"), 404],
     [input(valid, { Origin: "https://other.example" }), 403],
     [input(valid, { "content-type": "text/plain" }), 415],
     [input("{"), 400],
@@ -61,13 +62,11 @@ test("valid requests use Unicode code points and return literal text", async () 
     const res = await convertRequest(
       input({ text, height: limits.height }),
       allowed,
-      async (body) => {
-        assert.deepEqual(JSON.parse(body), {
-          text: text.replace("\r\n", "\n"),
-          height: limits.height,
-        });
+      async (normalized, height) => {
+        assert.equal(normalized, text.replace("\r\n", "\n"));
+        assert.equal(height, limits.height);
         return new Response("<b>\n", {
-          headers: { "Set-Cookie": "ignored", "Server-Timing": "convert;dur=2" },
+          headers: { "Set-Cookie": "ignored", "X-Converter-State": "warm" },
         });
       },
     );
@@ -75,7 +74,7 @@ test("valid requests use Unicode code points and return literal text", async () 
     assert.equal(res.headers.get("cache-control"), "no-store");
     assert.equal(res.headers.get("content-type"), "text/plain; charset=utf-8");
     assert.equal(res.headers.get("set-cookie"), null);
-    assert.equal(res.headers.get("server-timing"), "convert;dur=2");
+    assert.match(res.headers.get("server-timing"), /^convert;dur=[\d.]+;desc="warm"$/);
     assert.equal(await res.text(), "<b>\n");
   }
 });

@@ -14,8 +14,6 @@ pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(not(target_arch = "wasm32"))]
-pub use native::server_dictionary;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 

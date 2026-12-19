@@ -1,12 +1,7 @@
 use super::{dictionary_config, load_dictionary, JapaneseDictionary, Result, Storage, DICT_SHA256};
 use memmap2::MmapOptions;
 use sha2::{Digest, Sha256};
-use std::{env, fs, io, path::Path};
-
-pub fn server_dictionary() -> Result<JapaneseDictionary> {
-    let path = env::current_exe()?.with_file_name("vertical-writing.dict");
-    load_file(&path, true)
-}
+use std::{fs, io, path::Path};
 
 pub(super) fn load_file(path: &Path, verify: bool) -> Result<JapaneseDictionary> {
     let mut file = fs::File::open(path)
@@ -20,8 +15,7 @@ pub(super) fn load_file(path: &Path, verify: bool) -> Result<JapaneseDictionary>
         return Err("Unexpected unknown-word rules checksum".into());
     }
     if verify {
-        // Hash through a bounded buffer so verification doesn't fault every
-        // dictionary page into the server's resident set at startup.
+        // Verify the release artifact in tests without faulting every mapped page.
         let mut hash = Sha256::new();
         io::copy(&mut file, &mut hash)?;
         if format!("{:x}", hash.finalize()) != DICT_SHA256 {

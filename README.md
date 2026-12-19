@@ -8,17 +8,17 @@ The interface uses the first English or Japanese language in the browser’s pre
 
 The [deployment guide](DEPLOYMENT.md) covers Cloudflare Workers Builds from GitHub, private testing, publication and recovery. The default configuration keeps both the public address and preview URLs off.
 
-For local development, use Node.js 24.22 or newer in the 24.x line, pnpm 11.25.0 and a running Docker-compatible engine with Linux AMD64 support. No Cloudflare sign-in is needed for local development.
+Use Node.js 24.22 or newer in the 24.x line, pnpm 11.25.0, [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Rust](https://rustup.rs/). Local development needs no Cloudflare sign-in.
 
 ```sh
+rustup target add wasm32-unknown-unknown
 pnpm install --frozen-lockfile
-pnpm run verify
 pnpm dev
 ```
 
-Open the local URL printed by Vite. The first build downloads and verifies the dictionary and compiles Rust. Restart the dev server after changing the container code.
+Open the local URL printed by Vite. The dev, build and deploy commands build the Wasm converter and dictionary assets first. Restart the dev server after changing Rust or the dictionary compiler.
 
-The browser sends JSON to `POST /api/convert` on the same origin. The Worker validates the input, limits requests and routes them to a single Rust container. For example, the website converts `{"text":"犬\n東京都","height":2}` to two adjacent columns.
+The browser sends JSON to `POST /api/convert` on the same origin. The Worker validates the input, limits requests and calls one named Durable Object running the Rust converter in WebAssembly. For example, the website converts `{"text":"犬\n東京都","height":2}` to two adjacent columns.
 
 ```text
 東 犬
@@ -28,23 +28,30 @@ The browser sends JSON to `POST /api/convert` on the same origin. The Worker val
 
 Copy preserves the padding spaces and newlines. Pasting into a proportional font can change the alignment. The command line tools retain their original single-line input and padding behavior.
 
-The shared [limits](web/limits.json) allow 2,000 Unicode scalar values after line ending normalization, heights 1–40 (default 8), a 32 KiB request and 32,768 output cells. A long word can enlarge every column, so the Rust service checks the padded dimensions before rendering. The application keeps submitted text out of persistent storage, logs and caches.
+The shared [limits](web/limits.json) allow 2,000 Unicode scalar values after line ending normalization, heights 1–40 (default 8), a 32 KiB request and 32,768 output cells. A long word can enlarge every column, so the converter checks the padded dimensions before rendering. The application keeps submitted text out of persistent storage, logs and caches.
+
+## How the dictionary stays warm
+
+[The Worker](worker/index.ts) routes all conversions and a [once-a-minute schedule](cloudflare.config.ts) to the same `Converter` object named `primary`. Each scheduled call renews a single 12-minute timer and makes sure the dictionary is ready. The timer bridges delayed or missed calls. The next scheduled call or conversion reloads after a restart. [Cloudflare can restart an object](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/) for deployments, runtime updates or relocation. See [operations and usage](DEPLOYMENT.md#usage-and-recovery) for the budget and checks.
+
+[The build](build_wasm.py) adapts a staged copy of Sudachi 0.6.11 for 32-bit Wasm with built-in plugins. It embeds the remapped unknown-word rules and packages the dictionary as 19 static assets of at most 4 MiB each. [The loader](worker/wasm.mjs) streams each part directly from the assets binding into Wasm, then verifies SHA-256. The Worker handles external `/api/*` requests first and only exposes the conversion endpoint. Concurrent callers share initialization. No separate bucket or manual dictionary upload is needed.
+
+The module caps linear memory at 104 MiB. The [workerd test](test/wasm.mjs) checks integrity, retries, concurrent initialization, output and the 96 MiB regression threshold. In local tests, Wasm used 75.94 MiB after loading and peaked at 86.06 MiB during 200 conversions of 2,000 characters each. [Cloudflare's isolate limit](https://developers.cloudflare.com/workers/platform/limits/#memory) also includes JavaScript.
 
 ## Check a change
 
 ```sh
-uv sync --locked
+pnpm run verify
+pnpm build
+pnpm run test:wasm
+pnpm exec playwright install chromium
+pnpm run test:browser
 uv run --locked python build_native.py
 cargo test --release --locked
 uv run --locked python -m unittest -v
-uv run --locked python test/service.py -v
-pnpm run verify
-pnpm exec playwright install chromium
-pnpm run test:browser
-pnpm build
 ```
 
-The browser tests start the dev server or reuse one on port 5173. Set `BROWSER_CHANNEL=chrome` to use an installed Chrome instead. The Cloudflare build compiles the Worker and static files and builds the Docker image, including the Rust library tests. It does not deploy.
+The browser tests start the dev server or reuse one on port 5173. Set `BROWSER_CHANNEL=chrome` to use an installed Chrome. They invoke the local schedule, wait through the usual idle hibernation window, then check two concurrent conversions. `pnpm build` creates the deployment package locally.
 
 ## Command line installation
 
@@ -65,48 +72,13 @@ uv run --locked python build_native.py
 echo "東京都に行った。" | ./target/release/vertical-writing 3
 ```
 
-Keep `vertical-writing.dict` (73.1 MiB) and `vertical-writing.unk` (1.8 KiB) beside the executable. The native CLI and service memory-map the compact dictionary. The service verifies it on startup with a bounded read buffer. The installed Python dictionary stays unchanged.
+Keep `vertical-writing.dict` (73.1 MiB) and `vertical-writing.unk` (1.8 KiB) beside the executable. The offline CLI memory-maps the compact dictionary. The installed Python dictionary stays unchanged.
 
 ## Compact Mode B dictionary
 
 [The compiler](compact_dictionary.py) verifies the pinned SudachiDict-core and SudachiPy resources. It shares identical transition rows and columns, rewrites the unknown-word rules to use the new IDs, and shares word records and candidate lists. It keeps all indexed spellings, scores and candidate order. The trie is aligned so Sudachi can borrow it directly.
 
 Use this file only for the formatter's Mode B word boundaries. The formatter reads surface text from the input. The compact records keep split widths and the data needed by the numeric joiner. They omit readings, lemmas, synonyms and Mode A splits. Compiling the dictionary takes more memory than serving it and happens offline. When upgrading Sudachi, recheck the binary layout, plugins, hashes and [boundary comparisons](test_dictionary.py).
-
-## Optional Cloudflare Worker build
-
-The default website still forwards to the Rust container. To build and test the same converter inside a local Worker, install the dependencies above and run these commands from the repository root.
-
-```sh
-rustup target add wasm32-unknown-unknown
-uv run --locked python build_wasm.py
-node_modules/.pnpm/workerd@*/node_modules/workerd/bin/workerd test test/wasm.capnp
-```
-
-[The Wasm build](build_wasm.py) stages a copy of Sudachi 0.6.11 under `target/wasm-build`, supplies its 32-bit hash seed, disables native plugin loading and embeds the remapped unknown-word rules. It writes `target/release/vertical-writing.wasm` and a separate `vertical-writing.dict`. The Wasm module caps linear memory at 104 MiB. [Cloudflare's 128 MB limit](https://developers.cloudflare.com/workers/platform/limits/#memory) includes JavaScript and Wasm in the same isolate.
-
-For a Worker-only deployment, import the Wasm as a compiled module and store the dictionary in an [R2 bucket](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/). The following example assumes a binding named `DICTIONARY` and a module in `worker/`. Call `forward` from the existing request validator.
-
-```js
-import module from "../target/release/vertical-writing.wasm";
-import { createConverter } from "./wasm.mjs";
-
-const getConverter = createConverter(module);
-
-async function forward(env, body) {
-  const converter = await getConverter(async () => {
-    const object = await env.DICTIONARY.get("vertical-writing.dict");
-    if (!object) throw new Error("Missing dictionary");
-    return object.body;
-  });
-  const { text, height } = JSON.parse(body);
-  return converter.convert(text, height);
-}
-```
-
-Keep `getConverter` at module scope so concurrent first requests share one download. [The loader](worker/wasm.mjs) streams the bytes into their final Wasm allocation and checks SHA-256 before parsing. Calling `arrayBuffer()` on the object would hold a second 73.1 MiB copy. Each new isolate still needs the initial download. Check cold-start CPU time on the intended plan, especially with the [10 ms Free plan allowance](https://developers.cloudflare.com/workers/platform/limits/#cpu-time).
-
-The [local test](test/wasm.mjs) uses a disk stream in place of R2. It checks concurrent initialization, rendering and input limits, then runs 200 conversions of 2,000 characters each. Linear memory reached 75.94 MiB after load and 86.06 MiB during the test. The test fails above 96 MiB. These measurements exclude the host runtime and JavaScript.
 
 ## Python usage
 

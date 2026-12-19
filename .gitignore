@@ -1,5 +1,7 @@
 .venv/
 /target/
+/public/api/dictionary/
+/public/sudachi-license.txt
 __pycache__/
 *.py[cod]
 /node_modules/

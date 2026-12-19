@@ -8,8 +8,8 @@ const config :Workerd.Config = (
         (name = "loader.mjs", esModule = embed "../worker/wasm.mjs"),
         (name = "converter.wasm", wasm = embed "../target/release/vertical-writing.wasm")
       ],
-      bindings = [(name = "DICTIONARY", service = "dictionary")]
+      bindings = [(name = "ASSETS", service = "assets")]
     )),
-    (name = "dictionary", disk = (path = "target/release"))
+    (name = "assets", disk = (path = "public"))
   ]
 );

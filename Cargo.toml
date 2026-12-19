@@ -14,5 +14,3 @@ serde_json = "1"
 memmap2 = "0.9"
 sha2 = "0.10"
 unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
-tokio = { version = "1", features = ["macros", "rt", "sync", "time", "signal"] }

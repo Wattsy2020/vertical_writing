@@ -1,4 +1,4 @@
-"""Build the CLI, HTTP service and their compact Mode B dictionary."""
+"""Build the offline CLI and prepare the shared compact Mode B dictionary."""
 
 import subprocess
 from importlib.resources import files

@@ -1,20 +1,31 @@
 import { createConverter } from "./loader.mjs";
 import module from "./converter.wasm";
 
-const getConverter = createConverter(module);
-
 export default {
   async test(ctrl, env) {
-    const start = Date.now();
     let loads = 0;
-    const open = async () => {
-      if (++loads > 1) throw new Error("Loaded multiple dictionaries");
-      const file = await env.DICTIONARY.fetch("https://local/vertical-writing.dict");
-      if (!file.ok) throw new Error("Build the dictionary first");
-      return file.body;
-    };
-    const [converter, other] = await Promise.all([getConverter(open), getConverter(open)]);
-    if (converter !== other || converter !== await getConverter(open)) throw new Error("Reloaded");
+    const getConverter = createConverter(module, {
+      async fetch(url) {
+        if (url.endsWith("/0.bin")) loads++;
+        const file = await env.ASSETS.fetch(url);
+        if (loads === 1 && url.endsWith("/0.bin")) {
+          const corrupt = new Uint8Array(await file.arrayBuffer());
+          corrupt[0] ^= 1;
+          return new Response(corrupt);
+        }
+        return file;
+      },
+    });
+    try {
+      await getConverter();
+      throw new Error("Accepted a corrupt dictionary");
+    } catch (err) {
+      if (err.message !== "Invalid dictionary checksum") throw err;
+    }
+    const start = Date.now();
+    const [converter, other] = await Promise.all([getConverter(), getConverter()]);
+    if (converter !== other || converter !== await getConverter() || loads !== 2)
+      throw new Error("Unexpected reload");
     console.log("Cold load (ms)", Date.now() - start, "Wasm MiB", converter.memoryBytes / 2 ** 20);
     const cases = [
       ["犬\n東京都", 2, "東 犬 \n京 　 \n都 　 \n"],

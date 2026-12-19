@@ -1,11 +1,5 @@
-import { bindings, defineConfig, defineContainer, exports } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
-
-const converter = defineContainer({
-  name: "vertical-writing-rust",
-  schedulingPolicy: "durable-object",
-  images: { base: { dockerfile: "./Dockerfile" } },
-});
 
 export default defineConfig(({ mode }) => ({
   worker: {
@@ -16,6 +10,7 @@ export default defineConfig(({ mode }) => ({
     previewUrls: false,
     observability: { enabled: false },
     assets: { runWorkerFirst: ["/api", "/api/*"] },
+    triggers: [triggers.scheduled({ schedule: "* * * * *" })],
     env: {
       ASSETS: bindings.assets(),
       REQUESTS: bindings.rateLimit({
@@ -24,8 +19,7 @@ export default defineConfig(({ mode }) => ({
       }),
     },
     exports: {
-      Converter: exports.durableObject({ storage: "sqlite", container: converter }),
+      Converter: exports.durableObject({ storage: "sqlite" }),
     },
   },
-  containers: [converter],
 }));

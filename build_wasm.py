@@ -1,6 +1,7 @@
-"""Build the optional Worker module without changing Cargo's source cache."""
+"""Build the Worker's Wasm module and streamable dictionary assets."""
 
 import json
+from importlib.metadata import distribution
 from pathlib import Path
 import shutil
 import subprocess
@@ -81,6 +82,29 @@ def build():
     shutil.copyfile(wasm, RELEASE / "vertical-writing.wasm")
 
 
+def package_dictionary():
+    # The assets binding serves these internally. External /api/* requests
+    # go through the Worker, which only exposes POST /api/convert.
+    directory = ROOT / "public/api/dictionary"
+    directory.mkdir(parents=True, exist_ok=True)
+    with (RELEASE / "vertical-writing.dict").open("rb") as source:
+        part = 0
+        while data := source.read(4 * 1024 * 1024):
+            (directory / f"{part}.bin").write_bytes(data)
+            part += 1
+    for path in directory.glob("*.bin"):
+        if path.stem.isdecimal() and int(path.stem) >= part:
+            path.unlink()
+    license_text = distribution("sudachidict-core").read_text("licenses/LICENSE-2.0.txt")
+    if not license_text:
+        raise ValueError("Missing dictionary license")
+    (ROOT / "public/sudachi-license.txt").write_text(
+        "SudachiDict-core 20260723 and Sudachi 0.6.11, Works Applications.\n"
+        "Modified for Mode B segmentation and WebAssembly.\n" + license_text
+    )
+
+
 if __name__ == "__main__":
     prepare_dictionary()
     build()
+    package_dictionary()
